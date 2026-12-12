@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.InteropServices;
+using System.Numerics;
 using System.Security.Cryptography;
 
 namespace Soenneker.Extensions.Spans.Generics;
@@ -18,9 +20,27 @@ public static class SpanGenericExtension
     /// <param name="span">The span whose elements will be shuffled in place.</param>
     public static void SecureShuffle<T>(this Span<T> span)
     {
+        if (span.Length < 2)
+            return;
+
+        Span<uint> random = stackalloc uint[64];
+        int available = 0;
         for (int i = span.Length - 1; i > 0; i--)
         {
-            int j = RandomNumberGenerator.GetInt32(i + 1);
+            // Mask to the next power of two and reject out-of-range values to avoid modulo bias.
+            uint mask = BitOperations.RoundUpToPowerOf2((uint)i + 1) - 1;
+            int j;
+            do
+            {
+                if (available == 0)
+                {
+                    available = Math.Min(random.Length, i + 1);
+                    RandomNumberGenerator.Fill(MemoryMarshal.AsBytes(random[..available]));
+                }
+
+                j = (int)(random[--available] & mask);
+            } while (j > i);
+
             (span[i], span[j]) = (span[j], span[i]);
         }
     }
